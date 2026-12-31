@@ -1,0 +1,74 @@
+services:
+  relay:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        - GOPROXY
+    restart: unless-stopped
+    # Direct TLS 1.3 on Linux. Metrics stay on the host loopback interface.
+    network_mode: host
+    command:
+      - --listen=:8443
+      - --tls-cert=/run/tls/fullchain.pem
+      - --tls-key=/run/tls/key.pem
+      - --box-store=disk
+      - --box-dir=/data
+      - --ping-interval=${RELAY_PING_INTERVAL:-20s}
+      - --connections=${RELAY_CONNECTIONS:-4096}
+      - --max-boxes=${RELAY_MAX_BOXES:-50000}
+      # Aggregate payload budget (2 GiB), separate from the per-object cap.
+      - --storage-bytes=${RELAY_STORAGE_BYTES:-2147483648}
+    environment:
+      - RELAY_METRICS=127.0.0.1:9090
+      - RELAY_STORAGE_MASTER_KEY_FILE=/run/secrets/relay-storage-key
+      - RELAY_BOX_TTL
+      - RELAY_REAP_INTERVAL
+      - RELAY_BOX_BYTES
+      - RELAY_IP_CONNECTIONS
+      - RELAY_BOX_CONCURRENCY
+      - RELAY_IP_BOX_CONCURRENCY
+      - RELAY_CONNECT_RATE
+      - RELAY_RESERVE_RATE
+      - RELAY_PUT_RATE
+      - RELAY_MAILBOX_RATE
+      - RELAY_READ_RATE
+      - RELAY_DELETE_RATE
+      - RELAY_IP_BYTES
+      - RELAY_SESSION_BYTES
+      - RELAY_CONTROL_BYTES
+      - RELAY_FRAME_BYTES
+      - RELAY_BUFFER_BYTES
+      - RELAY_HANDSHAKE
+      - RELAY_WRITE_TIMEOUT
+      - RELAY_PING_RATE
+      - RELAY_MISSED_PONGS
+      - RELAY_IDLE_TIMEOUT
+      - RELAY_DIAL_TIMEOUT
+      - RELAY_ROOM_SECONDS
+    volumes:
+      - relay-data:/data
+      # UID 65532 must own the storage key (mode 0400) and read the TLS files.
+      - type: bind
+        source: ${RELAY_STORAGE_MASTER_KEY_FILE:-/etc/astrlink-relay/storage.key}
+        target: /run/secrets/relay-storage-key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RELAY_TLS_DIR:-/etc/astrlink-relay/tls}
+        target: /run/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      core: 0
+      nofile: 16384
+    stop_grace_period: 15s
+
+volumes:
+  relay-data:

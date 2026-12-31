@@ -1,0 +1,36 @@
+[Unit]
+Description=AstrLink relay
+After=network.target
+
+[Service]
+# Create the astrlink-relay system user and group first. Give that user
+# read access to the TLS files and ownership of the storage key (mode 0400).
+User=astrlink-relay
+Group=astrlink-relay
+StateDirectory=astrlink-relay
+StateDirectoryMode=0700
+UMask=0077
+Environment=RELAY_STORAGE_MASTER_KEY_FILE=/etc/astrlink-relay/storage.key
+# Direct TLS 1.3 on an unprivileged port. The 2 GiB budget covers all boxes.
+ExecStart=/usr/local/bin/astrlink-relay \
+    --listen :8443 \
+    --tls-cert /etc/astrlink-relay/tls/fullchain.pem \
+    --tls-key /etc/astrlink-relay/tls/key.pem \
+    --box-store disk \
+    --box-dir /var/lib/astrlink-relay/boxes \
+    --ping-interval 20s \
+    --connections 4096 \
+    --max-boxes 50000 \
+    --storage-bytes 2147483648
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+LimitNOFILE=16384
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
